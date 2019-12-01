@@ -1,15 +1,27 @@
 
-.PHONY: build test clean
-
-EXEC="01"
+.PHONY: build b1 b2 test t1 t2 clean
 
 build:
-	go build -o ${EXEC} .
+	make b1
+	make b2
+
+b1:
+	go build -o part1 part1.go
+
+b2:
+	go build -o part2 part2.go
 
 test:
-	make build
-	./${EXEC} | tee output
+	make t1
+	make t2
+
+t1:
+	make b1
+	./part1 < input | tee out1
+
+t2:
+	make b2
+	./part2 < input | tee out1
 
 clean:
-	rm -rf ${EXEC} output
-
+	rm -rf part1 part2 out*
