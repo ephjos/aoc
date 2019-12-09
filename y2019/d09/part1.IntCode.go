@@ -45,16 +45,33 @@ func parseOpCode(opcode int) (op int, m1 int, m2 int, m3 int) {
 	return
 }
 
-func getValue(Data []int, mode, p, relativeBase int) int {
+type ComputeState struct {
+	index, opcode, relativeBase int
+}
+
+func (ic IntCode) getValue(state *ComputeState, mode, position, value int) int {
+
+	if ((state.opcode == 1 || state.opcode == 2 || state.opcode == 7 || state.opcode == 8) && position == 3) ||
+		(state.opcode == 3 && position == 1) {
+		switch mode {
+		case MODE_POSITION, MODE_IMMEDIATE:
+			return value
+		case MODE_RELATIVE:
+			return state.relativeBase + value
+		default:
+			panic(fmt.Sprintf("Mode: %d,Param: %d\n", mode, value))
+		}
+	}
+
 	switch mode {
 	case MODE_POSITION:
-		return Data[p]
+		return ic.Data[value]
 	case MODE_IMMEDIATE:
-		return p
+		return value
 	case MODE_RELATIVE:
-		return Data[relativeBase+p]
+		return ic.Data[state.relativeBase+value]
 	default:
-		panic(fmt.Sprintf("Mode: %d,Param: %d\n", mode, p))
+		panic(fmt.Sprintf("Mode: %d,Param: %d\n", mode, value))
 	}
 
 }
@@ -68,6 +85,9 @@ func (ic IntCode) Compute(ch chan int) {
 	relativeBase := 0
 	for i := 0; i < len(ic.Data); {
 		opcode, m1, m2, m3 := parseOpCode(ic.Data[i])
+		state := &ComputeState{
+			i, opcode, relativeBase,
+		}
 
 		if opcode == OP_HALT {
 			break
@@ -79,9 +99,9 @@ func (ic IntCode) Compute(ch chan int) {
 			p2 := ic.Data[i+2]
 			p3 := ic.Data[i+3]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
-			v3 := getValue(ic.Data, m3, p3, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
+			v3 := ic.getValue(state, m3, 3, p3)
 
 			ic.Data[v3] = v1 + v2
 
@@ -92,9 +112,9 @@ func (ic IntCode) Compute(ch chan int) {
 			p2 := ic.Data[i+2]
 			p3 := ic.Data[i+3]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
-			v3 := getValue(ic.Data, m3, p3, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
+			v3 := ic.getValue(state, m3, 3, p3)
 
 			ic.Data[v3] = v1 * v2
 
@@ -102,7 +122,7 @@ func (ic IntCode) Compute(ch chan int) {
 			break
 		case OP_INPUT:
 			p1 := ic.Data[i+1]
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
 			log.Print("Waiting for input...")
 
 			// I don't think this should fix the race condition.
@@ -120,7 +140,7 @@ func (ic IntCode) Compute(ch chan int) {
 			break
 		case OP_OUTPUT:
 			p1 := ic.Data[i+1]
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
 
 			ch <- v1
 
@@ -130,8 +150,8 @@ func (ic IntCode) Compute(ch chan int) {
 			p1 := ic.Data[i+1]
 			p2 := ic.Data[i+2]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
 
 			if v1 != 0 {
 				i = v2
@@ -143,8 +163,8 @@ func (ic IntCode) Compute(ch chan int) {
 			p1 := ic.Data[i+1]
 			p2 := ic.Data[i+2]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
 
 			if v1 == 0 {
 				i = v2
@@ -157,9 +177,9 @@ func (ic IntCode) Compute(ch chan int) {
 			p2 := ic.Data[i+2]
 			p3 := ic.Data[i+3]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
-			v3 := getValue(ic.Data, m3, p3, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
+			v3 := ic.getValue(state, m3, 3, p3)
 
 			if v1 < v2 {
 				ic.Data[v3] = 1
@@ -174,9 +194,9 @@ func (ic IntCode) Compute(ch chan int) {
 			p2 := ic.Data[i+2]
 			p3 := ic.Data[i+3]
 
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
-			v2 := getValue(ic.Data, m2, p2, relativeBase)
-			v3 := getValue(ic.Data, m3, p3, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
+			v2 := ic.getValue(state, m2, 2, p2)
+			v3 := ic.getValue(state, m3, 3, p3)
 
 			if v1 == v2 {
 				ic.Data[v3] = 1
@@ -188,7 +208,7 @@ func (ic IntCode) Compute(ch chan int) {
 			break
 		case OP_REL_OFFSET:
 			p1 := ic.Data[i+1]
-			v1 := getValue(ic.Data, m1, p1, relativeBase)
+			v1 := ic.getValue(state, m1, 1, p1)
 
 			relativeBase += v1
 
