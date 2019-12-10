@@ -15,9 +15,9 @@ func main() {
 	line := input.Text()
 	tokens := strings.Split(line, ",")
 
-	ic := MakeIntCode(tokens)
+	ic := New(tokens)
 
-	ch := make(chan int)
+	ch := make(chan int64)
 
 	go ic.Compute(ch)
 
